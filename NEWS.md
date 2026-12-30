@@ -1,3 +1,7 @@
+# did2s (development version)
+
+- Fixed the analytic standard errors when some observations are used in the first stage but not in the second stage, e.g. when the relative year is `NA` for never-treated units. These observations were dropped from the first-stage part of the variance. Point estimates are unaffected.
+
 # did2s 1.3.0
 
 - Significantly improved the speed and memory usage of analytic clustered standard errors by aggregating score contributions at the cluster level before constructing the influence function.

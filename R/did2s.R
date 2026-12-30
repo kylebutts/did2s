@@ -200,12 +200,13 @@ did2s <- function(
   # IF_g = sum_{i in g} IF_i. Square-root weights are incorporated into X1,
   # X10, X2, u1, and u2 below, so no separate weight matrices appear.
   if (!bootstrap) {
-    # Subset data to the observations used in the second stage
-    # obsRemoved have - in front of rows, so they are deleted
-    removed_rows <- est$second_stage$obs_selection$obsRemoved
-    if (!is.null(removed_rows)) {
-      data <- data[removed_rows, ]
-    }
+    # Subset data to the observations used in either stage. The two samples can
+    # differ, e.g. never-treated units with a missing relative year only enter
+    # the first stage.
+    first_rows <- which(data[[treatment]] == 0)[fixest::obs(est$first_stage)]
+    second_rows <- fixest::obs(est$second_stage)
+    used_rows <- sort(union(first_rows, second_rows))
+    data <- data[used_rows, ]
 
     # Extract weights
     if (is.null(weights)) {
@@ -215,10 +216,7 @@ did2s <- function(
     }
 
     # Extract first stage
-    first_u <- est$first_u
-    if (!is.null(removed_rows)) {
-      first_u <- first_u[removed_rows]
-    }
+    first_u <- est$first_u[used_rows]
 
     # x1 is matrix used to predict Y(0)
     x1 <- fixest::sparse_model_matrix(
@@ -234,6 +232,18 @@ did2s <- function(
       type = c("rhs", "fixef")
     )
 
+    # Observations that are only used in the first stage have X2_i = 0
+    if (length(second_rows) < length(used_rows)) {
+      expand <- Matrix::sparseMatrix(
+        i = match(second_rows, used_rows),
+        j = seq_along(second_rows),
+        x = 1,
+        dims = c(length(used_rows), length(second_rows))
+      )
+      x2 <- expand %*% x2
+      second_u <- as.numeric(expand %*% second_u)
+    }
+
     # multiply by weights
     first_u <- weights_vector * first_u
     x1 <- weights_vector * x1
@@ -242,7 +252,7 @@ did2s <- function(
 
     # x10 is the first-stage design among untreated observations. Subsetting
     # avoids a full copy of x1 with structurally stored zeros in treated rows.
-    untreated_rows <- data[[treatment]] == 0L
+    untreated_rows <- used_rows %in% first_rows
     x10 <- x1[untreated_rows, , drop = FALSE]
 
     x2tx2_inv <- (est$second_stage$cov.iid / est$second_stage$sigma2)
@@ -605,7 +615,7 @@ did2s_estimate <- function(
   )
 
   # First stage among untreated
-  untreat <- data[data[[treatment]] == 0, ]
+  untreat <- data[which(data[[treatment]] == 0), ]
   if (is.null(weights)) {
     weights_vector <- NULL
   } else {

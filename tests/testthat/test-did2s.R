@@ -104,3 +104,62 @@ test_that("parameter checking works", {
     )
   )
 })
+
+test_that("standard errors use the full first-stage sample", {
+  # Never-treated units only enter the first stage if `rel_year` is missing.
+  # This gives the same estimator as using them as the reference group.
+  castle$rel_na <- ifelse(castle$effyear == 0, NA, castle$year - castle$effyear)
+  castle$rel_inf <- ifelse(is.na(castle$rel_na), Inf, castle$rel_na)
+
+  for (weights in list(NULL, "popwt")) {
+    est <- function(second_stage) {
+      did2s(
+        data = castle,
+        yname = "l_homicide",
+        first_stage = ~ 0 | state + year,
+        second_stage = second_stage,
+        treatment = "post",
+        cluster_var = "state",
+        weights = weights
+      )
+    }
+    es_na <- est(~ i(rel_na))
+    es_inf <- est(~ i(rel_inf, ref = Inf))
+
+    expect_equal(unname(coef(es_na)), unname(coef(es_inf)))
+    expect_equal(unname(se(es_na)), unname(se(es_inf)))
+  }
+})
+
+test_that("standard errors are right when treatment is missing", {
+  # e.g. `year >= effyear` with a missing `effyear` for never-treated units
+  castle$tr <- as.integer(
+    castle$year >= ifelse(castle$effyear == 0, NA, castle$effyear)
+  )
+  # and single missing rows in states that stay in both stages
+  castle$tr[seq(5, nrow(castle), by = 17)] <- NA
+  castle$rel <- ifelse(castle$effyear == 0, Inf, castle$year - castle$effyear)
+  est <- function(data, second_stage) {
+    did2s(
+      data = data,
+      yname = "l_homicide",
+      first_stage = ~ 0 | state + year,
+      second_stage = second_stage,
+      treatment = "tr",
+      cluster_var = "state"
+    )
+  }
+  same <- function(a, b, second_stage) {
+    a <- est(a, second_stage)
+    b <- est(b, second_stage)
+    expect_equal(coef(a), coef(b))
+    expect_equal(se(a), se(b))
+  }
+  same(castle, castle[!is.na(castle$tr), ], ~ i(tr, ref = 0))
+
+  # If the second stage does not use the treatment, these rows are only left
+  # out of the first stage, like treated rows
+  treated <- castle
+  treated$tr[is.na(treated$tr)] <- 1L
+  same(castle, treated, ~ i(rel, ref = c(-1, Inf)))
+})
