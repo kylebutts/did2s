@@ -224,18 +224,23 @@ HonestDiD::createSensitivityPlot_relativeMagnitudes(
 
 ## Event-study plot
 
-```{r, fig.cap="Multiple event-study estimators", fig.width=12, fig.height=8.5, dpi=300}
-library(tidyverse)
-data(df_het)
-df = df_het
-multiple_ests = did2s::event_study(
-  data = df |> mutate(g = ifelse(g == Inf, NA, g)) |> as.data.frame(),
+The `event_study()` function estimates event-study coefficients using TWFE and
+five heterogeneity-robust estimators from the literature. It returns a tidy
+data frame of estimates and standard errors that can be plotted with
+`plot_event_study()`.
+
+```{r event-study-plot, fig.cap="Multiple event-study estimators", fig.width=12, fig.height=8.5, dpi=300}
+data(df_het, package = "did2s")
+
+multiple_ests <- did2s::event_study(
+  data = df_het,
   gname = "g",
   idname = "unit",
   tname = "year",
   yname = "dep_var",
   estimator = "all"
 )
+
 did2s::plot_event_study(multiple_ests)
 ```
 

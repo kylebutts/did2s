@@ -341,24 +341,16 @@ Sensitivity analysis for the example data
 
 ## Event-study plot
 
-``` r
-library(tidyverse)
-#> ── Attaching core tidyverse packages ──────────────────────── tidyverse 2.0.0 ──
-#> ✔ dplyr     1.1.4     ✔ readr     2.1.5
-#> ✔ forcats   1.0.0     ✔ stringr   1.5.1
-#> ✔ lubridate 1.9.3     ✔ tibble    3.2.1
-#> ✔ purrr     1.0.2     ✔ tidyr     1.3.1
-#> ── Conflicts ────────────────────────────────────────── tidyverse_conflicts() ──
-#> ✖ dplyr::filter() masks stats::filter()
-#> ✖ dplyr::lag()    masks stats::lag()
-#> ℹ Use the conflicted package (<http://conflicted.r-lib.org/>) to force all conflicts to become errors
-```
+The `event_study()` function estimates event-study coefficients using TWFE and
+five heterogeneity-robust estimators from the literature. It returns a tidy
+data frame of estimates and standard errors that can be plotted with
+`plot_event_study()`.
 
 ``` r
-data(df_het)
-df = df_het
-multiple_ests = did2s::event_study(
-  data = df |> mutate(g = ifelse(g == Inf, NA, g)) |> as.data.frame(),
+data(df_het, package = "did2s")
+
+multiple_ests <- did2s::event_study(
+  data = df_het,
   gname = "g",
   idname = "unit",
   tname = "year",
@@ -372,15 +364,13 @@ multiple_ests = did2s::event_study(
 #> Estimating using Sun and Abraham (2020)
 #> Estimating using Borusyak, Jaravel, Spiess (2021)
 #> Estimating using Roth and Sant'Anna (2021)
-```
 
-``` r
 did2s::plot_event_study(multiple_ests)
 ```
 
 <div class="figure">
 
-<img src="man/figures/README-unnamed-chunk-3-1.png" alt="Multiple event-study estimators" width="100%" />
+<img src="man/figures/README-event-study-plot-1.png" alt="Multiple event-study estimators" width="100%" />
 <p class="caption">
 Multiple event-study estimators
 </p>
