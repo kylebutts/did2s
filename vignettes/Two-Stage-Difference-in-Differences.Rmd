@@ -28,20 +28,20 @@ where $\mu_i$ are unit fixed effects, $\mu_t$ are time fixed effects, and $D_{it
 Similarly, a (dynamic) event-study TWFE model could be written as:
 
 \begin{equation}
-y_{it} = \mu_i + \mu_t + \sum_{k = -L}^{-2} \tau^k D_{it}^k + \sum_{k = 0}^{K} \tau^k D_{it}^k + \varepsilon_{it},
+y_{it} = \mu_i + \mu_t + \sum_{k = -L}^{-1} \tau^k D_{it}^k + \sum_{k = 0}^{K} \tau^k D_{it}^k + \varepsilon_{it},
 \end{equation}
 
-where $D_{it}^k$ are lag/leads of treatment (k periods from initial treatment date) with $-L$ representing the start of the pre-treatment window and $K$ the end of the post-treatment window. Note that in the traditional TWFE framework at least one period must be dropped to avoid perfect multi-collinearity. Specifically, the event-time dummies $D_it^k$ would be perfectly collinear with the unit and time fixed effects $\mu_i$ + $\mu_t$. Thus, following convention, the first period before the treatment $(k = -1)$ is dropped in the second sum above since that period acts as the most natural reference period, e.g., "how did units differ from their own baseline, one period before treatment?"
+where $D_{it}^k$ are lag/leads of treatment (k periods from initial treatment date) with $-L$ representing the start of the pre-treatment window and $K$ the end of the post-treatment window. In the traditional TWFE framework at least one category must be omitted as a reference to avoid perfect multi-collinearity, since the event-time dummies $D_{it}^k$ would otherwise be perfectly collinear with the unit and time fixed effects $\mu_i + \mu_t$. Convention often drops the period immediately before treatment ($k = -1$) as the reference; alternatively, when there are never-treated units, the never-treated group can be used as the reference instead (as in the TWFE comparison below). In contrast, `did2s()` does not need to drop $k = -1$: it uses never-treated/not-yet-treated observations to estimate the fixed effects and can estimate a coefficient for every event-time period, so only the never-treated group (`Inf`) is used as the reference in the example below.
 
 <aside>Aside: Sometimes researchers use variants of this model where they bin or drop leads and lags.</aside>
 
 However, running OLS to estimate either model has been shown to not recover an average treatment effect and has the potential to be severely misleading in cases of treatment effect heterogeneity [Borusyak et. al. (2021)](https://www.dropbox.com/s/y92mmyndlbkufo1/Draft_RobustAndEfficient.pdf?raw=true); [Callaway and Sant'Anna (2020)](https://www.sciencedirect.com/science/article/pii/S0304407621001445#b18); [de Chaisemartin and d'Haultfoeuille (2020)](https://doi.org/10.1257/aer.20181169); [Goodman-Bacon (2021)](https://www.sciencedirect.com/science/article/pii/S0304407621001445); [Sun and Abraham (2020)](https://www.sciencedirect.com/science/article/pii/S030440762030378X)]. 
 
-One way of thinking about this problem is through the [Frisch–Waugh–Lovell (FWL) theorem](https://en.wikipedia.org/wiki/Frisch%E2%80%93Waugh%E2%80%93Lovell_theorem). When estimating the unit and time fixed effects, you create a residualized $\tilde{Y}_{it}$ which is commonly said to be "the outcome variable after removing time shocks and fixed units characteristics". But this process also inherently creates a residulaized treatment indicator $\tilde{D}_{it}$ or $\tilde{D}_{it}^k$. To simplify the literature, this residualized treatment indicators is what creates the problem of interpreting the treatment effects $\tau$ or $\tau^k$, especially when the treatment effects are heterogeneous.
+One way of thinking about this problem is through the [Frisch–Waugh–Lovell (FWL) theorem](https://en.wikipedia.org/wiki/Frisch%E2%80%93Waugh%E2%80%93Lovell_theorem). When estimating the unit and time fixed effects, you create a residualized $\tilde{Y}_{it}$ which is commonly said to be "the outcome variable after removing time shocks and fixed units characteristics". But this process also inherently creates a residualized treatment indicator $\tilde{D}_{it}$ or $\tilde{D}_{it}^k$. To simplify the literature, it is these residualized treatment indicators that create the problem of interpreting the treatment effects $\tau$ or $\tau^k$, especially when the treatment effects are heterogeneous.
 
 That's where [Gardner (2021)](https://jrgcmu.github.io/2sdd_current.pdf) comes in.
 > [!IMPORTANT]
-> What Gardner does to fix the problem is quite simple: estimate $\mu_i$ and $\mu_t$ seperately so you don't residualize the treatment indicators. 
+> What Gardner does to fix the problem is quite simple: estimate $\mu_i$ and $\mu_t$ separately so you don't residualize the treatment indicators. 
 
 In the absence of treatment, the TWFE model gives you a model for (potentially unobserved) untreated outcomes 
 
@@ -81,7 +81,7 @@ The fix is fairly simple, simply "shift" treatment date earlier by as many time 
 ### Covariates
 
 This method works with pre-determined covariates as well. Augment the above step 1. to include $X_i$ and remove that from $y_{it}$ along with the fixed effects to get $\tilde{y}_{it}$. 
-See the `first_stage` description in the `did2s()`requirements below. 
+See the `first_stage` description in the `did2s()` requirements below. 
 
 
 ## did2s R Package
