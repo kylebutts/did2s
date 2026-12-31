@@ -183,8 +183,7 @@ did2s <- function(
   )
 
   # Analytic Standard Errors ---------------------------------------------------
-  # With X10 equal to the untreated rows of X1 (equivalently, with treated
-  # rows set to zero), the
+  # With X10 equal to the first-stage estimation rows of X1, the
   # observation-level influence function is
   #
   #   IF_i = (X2' X2)^(-1) [
@@ -200,24 +199,23 @@ did2s <- function(
   # IF_g = sum_{i in g} IF_i. Square-root weights are incorporated into X1,
   # X10, X2, u1, and u2 below, so no separate weight matrices appear.
   if (!bootstrap) {
-    # Subset data to the observations used in the second stage
-    # obsRemoved have - in front of rows, so they are deleted
-    removed_rows <- est$second_stage$obs_selection$obsRemoved
-    if (!is.null(removed_rows)) {
-      data <- data[removed_rows, ]
-    }
-
-    # Extract weights
-    if (is.null(weights)) {
-      weights_vector <- rep.int(1L, nrow(data))
-    } else {
-      weights_vector <- sqrt(data[[weights]])
-    }
-
-    # Extract first stage
-    first_u <- est$first_u
-    if (!is.null(removed_rows)) {
-      first_u <- first_u[removed_rows]
+    first_sample <- est$first_sample
+    second_sample <- NULL
+    n_second <- stats::nobs(est$second_stage)
+    if (n_second < nrow(data)) {
+      # Build X1 on the rows used by either fit so both cross-products
+      # use the same first-stage columns.
+      second_sample <- rep.int(FALSE, nrow(data))
+      second_sample[fixest::obs(est$second_stage)] <- TRUE
+      used_rows <- first_sample | second_sample
+      if (!all(used_rows)) {
+        data <- data[used_rows, , drop = FALSE]
+        first_sample <- first_sample[used_rows]
+        second_sample <- second_sample[used_rows]
+      }
+      if (n_second == nrow(data)) {
+        second_sample <- NULL
+      }
     }
 
     # x1 is matrix used to predict Y(0)
@@ -234,16 +232,16 @@ did2s <- function(
       type = c("rhs", "fixef")
     )
 
-    # multiply by weights
-    first_u <- weights_vector * first_u
-    x1 <- weights_vector * x1
-    second_u <- weights_vector * second_u
-    x2 <- weights_vector * x2
-
-    # x10 is the first-stage design among untreated observations. Subsetting
-    # avoids a full copy of x1 with structurally stored zeros in treated rows.
-    untreated_rows <- data[[treatment]] == 0L
-    x10 <- x1[untreated_rows, , drop = FALSE]
+    if (!is.null(weights)) {
+      sqrt_weights <- sqrt(data[[weights]])
+      second_weights <- if (is.null(second_sample)) {
+        sqrt_weights
+      } else {
+        sqrt_weights[second_sample]
+      }
+      second_u <- second_weights * second_u
+      x2 <- second_weights * x2
+    }
 
     x2tx2_inv <- (est$second_stage$cov.iid / est$second_stage$sigma2)
     cl <- data[[cluster_var]]
@@ -264,28 +262,49 @@ did2s <- function(
     # The sandwich only uses cluster sums of the observation scores.
     # Aggregate the sparse scores first instead of materializing a dense
     # n_second_stage_coefs by n_observations influence matrix.
-    cluster_id <- match(cl, unique(cl))
-    cluster_sum_operator <- Matrix::sparseMatrix(
-      i = cluster_id,
-      j = seq_along(cluster_id),
+    clusters <- unique(cl)
+    cluster_id <- match(cl, clusters)
+    second_cluster_id <- if (is.null(second_sample)) {
+      cluster_id
+    } else {
+      cluster_id[second_sample]
+    }
+    second_cluster_sum <- Matrix::sparseMatrix(
+      i = second_cluster_id,
+      j = seq_len(n_second),
       x = 1,
-      dims = c(max(cluster_id), length(cluster_id))
+      dims = c(length(clusters), n_second)
     )
 
-    second_stage_score <- cluster_sum_operator %*% (x2 * second_u)
+    second_stage_score <- second_cluster_sum %*% (x2 * second_u)
     if (length(score_columns) == 0L) {
       # Every first-stage column is a fixed effect nested in the clusters, so
       # every cluster-level first-stage score is zero by the normal equations.
       first_stage_adjustment <- 0
     } else {
-      first_stage_score <-
-        cluster_sum_operator[, untreated_rows, drop = FALSE] %*%
-        (x10[, score_columns, drop = FALSE] * first_u[untreated_rows])
+      first_u <- est$first_u[est$first_sample]
+      if (!is.null(weights)) {
+        first_u <- sqrt_weights[first_sample] * first_u
+        x1 <- sqrt_weights * x1
+      }
+      x10 <- x1[first_sample, , drop = FALSE]
+      first_cluster_id <- cluster_id[first_sample]
+      first_cluster_sum <- Matrix::sparseMatrix(
+        i = first_cluster_id,
+        j = seq_along(first_cluster_id),
+        x = 1,
+        dims = c(length(clusters), length(first_cluster_id))
+      )
+      first_stage_score <- first_cluster_sum %*%
+        (x10[, score_columns, drop = FALSE] * first_u)
 
       # The first-stage adjustment is
       #
       #   Scores_1 (X10' X10)^(-1) X1' X2
       #
+      if (!is.null(second_sample)) {
+        x1 <- x1[second_sample, , drop = FALSE]
+      }
       rhs <- Matrix::crossprod(x1, x2)
       correction_coef <- did2s_first_stage_solve(
         x10 = x10,
@@ -605,7 +624,8 @@ did2s_estimate <- function(
   )
 
   # First stage among untreated
-  untreat <- data[data[[treatment]] == 0, ]
+  first_sample <- data[[treatment]] %in% 0L
+  untreat <- data[first_sample, , drop = FALSE]
   if (is.null(weights)) {
     weights_vector <- NULL
   } else {
@@ -645,16 +665,17 @@ did2s_estimate <- function(
     notes = FALSE
   )
 
-  ret <- list(
-    first_stage = first_stage,
-    second_stage = second_stage
-  )
-
   if (!bootstrap) {
+    if (stats::nobs(first_stage) < nrow(untreat)) {
+      kept <- rep.int(FALSE, nrow(untreat))
+      kept[fixest::obs(first_stage)] <- TRUE
+      first_sample[first_sample] <- kept
+    }
     ret <- list(
       first_stage = first_stage,
       second_stage = second_stage,
-      first_u = first_u
+      first_u = first_u,
+      first_sample = first_sample
     )
   } else {
     ret <- list(second_stage = second_stage)
