@@ -112,7 +112,7 @@ test_that("standard errors use the full first-stage sample", {
   castle$rel_inf <- ifelse(is.na(castle$rel_na), Inf, castle$rel_na)
 
   for (weights in list(NULL, "popwt")) {
-    est <- function(second_stage) {
+    est <- function(second_stage, vcov_method) {
       did2s(
         data = castle,
         yname = "l_homicide",
@@ -120,14 +120,17 @@ test_that("standard errors use the full first-stage sample", {
         second_stage = second_stage,
         treatment = "post",
         cluster_var = "state",
-        weights = weights
+        weights = weights,
+        vcov_method = vcov_method
       )
     }
-    es_na <- est(~ i(rel_na))
-    es_inf <- est(~ i(rel_inf, ref = Inf))
+    for (vcov_method in c("sparse", "matrix_free")) {
+      es_na <- est(~ i(rel_na), vcov_method)
+      es_inf <- est(~ i(rel_inf, ref = Inf), vcov_method)
 
-    expect_equal(unname(coef(es_na)), unname(coef(es_inf)))
-    expect_equal(unname(se(es_na)), unname(se(es_inf)))
+      expect_equal(unname(coef(es_na)), unname(coef(es_inf)))
+      expect_equal(unname(vcov(es_na)), unname(vcov(es_inf)))
+    }
   }
 })
 
